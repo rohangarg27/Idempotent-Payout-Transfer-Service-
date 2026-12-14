@@ -1,0 +1,38 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: payouts
+      MYSQL_USER: payouts
+      MYSQL_PASSWORD: payouts
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-upayouts", "-ppayouts"]
+      interval: 5s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+  api:
+    build: .
+    restart: on-failure
+    environment:
+      DATABASE_URL: mysql+pymysql://payouts:payouts@mysql:3306/payouts
+      REDIS_URL: redis://redis:6379/0
+      PROCESSOR_FAIL_RATE: "0.05"
+      WORKERS: "1"
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_started}
+    ports: ["8000:8000"]
+  prometheus:
+    image: prom/prometheus:latest
+    volumes: ["./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+    depends_on: [api]
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes: ["./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro"]
+    ports: ["3000:3000"]
+    depends_on: [prometheus]
